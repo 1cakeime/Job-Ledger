@@ -57,6 +57,10 @@ nav .wrap{display:flex;align-items:center;gap:20px;height:64px}
 .phones{position:relative;height:540px}
 .phone{position:absolute;width:250px;border-radius:38px;border:8px solid #10142B;background:#10142B;box-shadow:0 30px 60px rgba(16,20,43,.22);overflow:hidden}
 .phone img{display:block;width:100%;border-radius:30px}
+/* reveal with masks (design tips, Zach 2026-11-27): each phone's screen wipes in top to bottom */
+.phone img{animation:wipe .7s cubic-bezier(.2,.8,.2,1) .25s both}.phone.b img{animation-delay:.4s}
+@keyframes wipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){.phone img{animation:none}}
 .phone.a{right:150px;top:30px;transform:rotate(-5deg)}
 .phone.b{right:0;top:0;transform:rotate(4deg)}
 @media (max-width:900px){.hero .wrap{grid-template-columns:1fr}.phones{height:440px;max-width:420px;margin:0 auto;width:100%}.phone{width:200px}.phone.a{right:auto;left:0}}
