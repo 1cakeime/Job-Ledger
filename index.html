@@ -739,6 +739,20 @@ dialog.mk[open]{display:flex;flex-direction:column}
 @keyframes spBump{0%,28%{transform:none}29%{transform:scale(.95)}40%,66%{transform:none}67%{transform:scale(.95)}80%{transform:scale(1.03)}100%{transform:none}}
 @keyframes spThud{0%,100%{transform:translateY(0)}30%{transform:translateY(3px)}60%{transform:translateY(-1px)}}
 @keyframes spRing{0%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(1.45)}}
+
+/* Design tips from a reel Zach sent (2026-11-27), in the existing colors and easing */
+.btn.ok{animation:okPulse .42s var(--ease)}
+@keyframes okPulse{from{box-shadow:0 0 0 0 var(--glow)}to{box-shadow:0 0 0 10px transparent}}
+.ok-in{display:inline-flex;align-items:center;gap:6px;animation:okIn .2s var(--ease)}
+.ok-in svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.ok-in path{stroke-dasharray:24;stroke-dashoffset:24;animation:okDraw .28s .08s var(--ease) forwards}
+@keyframes okIn{from{opacity:0;filter:blur(4px);transform:scale(.85)}}
+@keyframes okDraw{to{stroke-dashoffset:0}}
+dialog[open]::backdrop{animation:bdIn .18s var(--ease)}
+@keyframes bdIn{from{opacity:0}}
+::view-transition-group(*){animation-duration:.26s;animation-timing-function:var(--ease)}
+@media (pointer:coarse){.btn.sm{min-height:44px}.dlg-form .x{width:44px;height:44px}}
+@media (prefers-reduced-motion:reduce){.ok-in path{stroke-dashoffset:0}::view-transition-group(*){animation:none}}
 </style><div class="sp-wrap"><div class="sp-ring"></div><canvas width="256" height="256"></canvas><svg class="sp-hammer" viewBox="0 0 200 100"><rect x="50" y="38" width="146" height="13" rx="6.5" fill="#B9834B"/><rect x="54" y="39" width="110" height="3.5" rx="1.75" fill="#D6A26A"/><rect x="166" y="37" width="30" height="15" rx="7.5" fill="#1F2433"/><path d="M30 16 C24 6 30 0 44 1 L44 7 C36 7 34 11 38 16 Z" fill="#6B7487"/><rect x="28" y="14" width="24" height="44" fill="#6B7487"/><rect x="28" y="14" width="24" height="5" fill="#9AA3B5"/><rect x="48" y="34" width="8" height="21" rx="1.5" fill="#596174"/><rect x="23" y="56" width="34" height="12" rx="2" fill="#4A5163"/></svg></div></div>
 <script>(function(){var sp=document.getElementById('splash');if(!sp)return;var gone=false;
 function done(){if(gone)return;gone=true;sp.classList.add('out');setTimeout(function(){sp.remove()},250)}
@@ -958,6 +972,8 @@ function payReview(id){const e=emp(id),[from,to]=periodOf(UI.pp||today()),p=payr
     onSubmit:(closed||ok||payBlocked(p))?null:()=>{const r=payBook()[from]=payBook()[from]||{from,to,approved:{}};(r.approved=r.approved||{})[id]=new Date().toISOString();save();toast(`${e.name.split(' ')[0]}'s hours approved`)}})}
 
 /* ---------- UI primitives ---------- */
+// Pulse to confirm (design tips, Zach 2026-11-27): the button that did the job shows a drawn check and its new word for a moment
+function confirmPress(b,label){if(!b)return;if(b.dataset.was==null)b.dataset.was=b.innerHTML;b.classList.remove('ok');void b.offsetWidth;b.innerHTML='<span class="ok-in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>'+esc(label)+'</span>';b.classList.add('ok');clearTimeout(b._okT);b._okT=setTimeout(()=>{b.classList.remove('ok');b.innerHTML=b.dataset.was;delete b.dataset.was},1600)}
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2600)}
 function openForm({title,body,submit='Save',onSubmit,onDelete,deleteLabel='Delete',onOpen,closeLabel='Cancel'}){
   const d=$('#dlg');
@@ -966,7 +982,7 @@ function openForm({title,body,submit='Save',onSubmit,onDelete,deleteLabel='Delet
   <button type="button" class="btn ghost" data-close>${esc(closeLabel)}</button>${onSubmit?`<button class="btn primary" type="submit">${esc(submit)}</button>`:''}</footer></form>`;
   const f=d.querySelector('form');
   f.addEventListener('submit',async ev=>{ev.preventDefault();for(const el of $$('[required]',f)){if(!String(el.value).trim()){el.focus();toast('Please fill in '+(el.closest('label')?.firstChild?.textContent||'the required field').trim().toLowerCase());return}}
-    const btn=$('[type=submit]',f);btn.disabled=true;try{const r=await onSubmit(new FormData(f),f);if(r!==false){d.close();route()}}finally{btn.disabled=false}});
+    const btn=$('[type=submit]',f);btn.disabled=true;const was=btn.textContent,slow=setTimeout(()=>btn.textContent='Saving...',300);try{const r=await onSubmit(new FormData(f),f);if(r!==false){d.close();route()}}finally{clearTimeout(slow);btn.textContent=was;btn.disabled=false}});
   $$('[data-close]',d).forEach(b=>b.onclick=()=>d.close());
   const del=$('[data-del]',d);if(del)del.onclick=async()=>{if(!del.classList.contains('armed')){del.classList.add('armed');del.textContent='Tap again to delete';return}await onDelete();d.close();route()};
   d.showModal();onOpen&&onOpen(f);const first=$('input:not([type=hidden]):not([type=file]),select,textarea',f);if(first&&matchMedia('(min-width:821px)').matches)first.focus()}
@@ -1187,7 +1203,7 @@ function docView(d){const inv=d.kind==='invoice',t=docTotals(d),st=docStatus(d),
       if(a==='unpay'){d.payments=d.payments.filter(p=>p.id!==b.dataset.id);save();if(d.token)shareDoc(d).catch(()=>{});return docView(d)}
       if(a==='approve'||a==='decline'){d.status=a==='approve'?'approved':'declined';if(a==='approve'){d.approvedAt=new Date().toISOString();d.approvedBy=d.approvedBy||''}save();if(d.token)shareDoc(d).catch(()=>{});toast(docTitle(d)+(a==='approve'?' approved':' declined'));return docView(d)}
       if(a==='toinv'){const j=job(d.jobId),n=newDoc('invoice',j,d);return docForm(n,true)}
-      if(a==='copy'){try{await navigator.clipboard.writeText(docText(d));toast('Copied')}catch(err){toast('Could not copy')}return}
+      if(a==='copy'){try{await navigator.clipboard.writeText(docText(d));confirmPress(b,'Copied')}catch(err){toast('Could not copy')}return}
       if(a==='open'){window.open(shareUrl(d),'_blank','noopener');return}
       if(a==='send')return docSend(d,f)})}})}
 
@@ -1206,7 +1222,7 @@ async function docSend(d,f){const box=$('#doc-send',f);
   box.innerHTML=`<div class="insight good"><b>Link ready</b><span style="word-break:break-all">${esc(url)}</span></div>
     <div class="btns">${sms?`<a class="btn sm primary" href="${esc(sms)}">Text ${esc(first||'customer')}</a>`:''}${mail?`<a class="btn sm${sms?'':' primary'}" href="${esc(mail)}">Email</a>`:''}<button type="button" class="btn sm" id="copy-doc-link">Copy message</button></div>
     ${!sms&&!mail?'<p class="note">Add the customer\'s phone or email (Edit) to text or email it from here.</p>':''}`;
-  $('#copy-doc-link',f).onclick=async()=>{try{await navigator.clipboard.writeText(msg);toast('Copied. Paste it in a text or email.')}catch(err){toast('Could not copy')}}}
+  $('#copy-doc-link',f).onclick=async()=>{try{await navigator.clipboard.writeText(msg);confirmPress($('#copy-doc-link',f),'Copied');toast('Paste it in a text or email.')}catch(err){toast('Could not copy')}}}
 function payForm(d){const t=docTotals(d);
   openForm({title:'Record payment · '+d.num,submit:'Save payment',
     body:`<div class="fields">${field('Amount',moneyInp('amount',Math.max(0,t.balance).toFixed(2),'required'))}${field('Date',inp('date',today(),'date'))}
@@ -1998,7 +2014,7 @@ function pageJob(id){const j=job(id);if(!j)return emptyBox('That job was not fou
     else if(est&&!isDone&&a>est*.85)ins.push(['warn',`<b>${l}</b><span>${pct(a/est)} of the ${l.toLowerCase()} budget used.</span>`])}
   if(!isDone&&s.planned){const le=+e.labor||0,lt=s.cost.labor+s.planned;ins.push([le&&lt>le?'bad':'',`<b>Scheduled</b><span>${hrs(s.plannedH)} of crew time still on the calendar (about ${money(s.planned)}). Labor so far plus scheduled: ${money(lt)}${le?` of the ${money(le)} labor estimate`:''}.</span>`])}
   if(!isDone&&s.estTotal)ins.push(['',`<b>Projection</b><span>Assumes each category ends at its estimate, or at what's already spent and scheduled if that's higher.</span>`]);
-  return `<div class="page-head"><div><a href="#/jobs" class="note" style="text-decoration:none">← Jobs</a><h1 style="margin-top:4px">${esc(j.name)}</h1>
+  return `<div class="page-head"><div><a href="#/jobs" class="note" style="text-decoration:none">← Jobs</a><h1 style="margin-top:4px;view-transition-name:job-title">${esc(j.name)}</h1>
     <p class="sub">${j.customerId&&cust(j.customerId)?`<a href="#/customer/${j.customerId}">${esc(j.client||'')}</a>`:esc(j.client||'')}${j.phone?' · <a href="tel:'+esc(j.phone)+'">'+esc(j.phone)+'</a>':''}${j.address?` · <a href="${mapUrl}" target="_blank" rel="noopener">${esc(j.address)}</a>`:''}</p>
     <p class="sub">${statusBadge(j.status)} ${j.start?fmtDateY(j.start):''}${j.end?' – '+fmtDateY(j.end):''}</p></div>
     <div class="btns"><select id="job-status" aria-label="Job status" style="width:auto">${Object.entries(STATUS).map(([k,v])=>opt(k,v,j.status)).join('')}</select><button class="btn" data-act="job-edit">Edit job</button></div></div>
@@ -2327,6 +2343,12 @@ const ACT={
 };
 document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a&&!a.closest('dialog')){e.preventDefault();ACT[a.dataset.act]?.(a,e);return}
   const r=e.target.closest('[data-href]');if(r&&!e.target.closest('a,button,input,select,textarea'))location.hash=r.dataset.href});
+// Expand the same element (design tips, Zach 2026-11-27): a job's name grows from its card or row into the job page's title.
+// Browsers without view transitions, and Reduce Motion, just open the job.
+document.addEventListener('click',e=>{if(!document.startViewTransition||matchMedia('(prefers-reduced-motion:reduce)').matches||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey)return;
+  const c=e.target.closest('a.job[href^="#/job/"],[data-href^="#/job/"]');if(!c||(c.dataset.href&&e.target.closest('a,button,input,select,textarea')))return;
+  const to=c.getAttribute('href')||c.dataset.href;e.preventDefault();e.stopImmediatePropagation();const n=c.querySelector('b');if(n)n.style.viewTransitionName='job-title';
+  document.startViewTransition(()=>{history.pushState(null,'',to);route()})},true);
 document.addEventListener('input',e=>{if(e.target.id==='jobs-q'){UI.jobsQ=e.target.value;const pos=e.target.selectionStart;route();const i=$('#jobs-q');i.focus();i.setSelectionRange(pos,pos)}
   if(e.target.id==='cust-q'){UI.custQ=e.target.value;const pos=e.target.selectionStart;route();const i=$('#cust-q');i.focus();i.setSelectionRange(pos,pos)}});
 document.addEventListener('change',async e=>{const t=e.target;
