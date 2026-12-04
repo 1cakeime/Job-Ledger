@@ -2473,26 +2473,32 @@ function syncText(){if(isEmp())return (CLOUD.user?.email||'')+(OB.length?` · ${
 function syncBadge(){const el=$('.menu-sync');if(el)el.textContent=syncText()}
 
 /* ----- pages: sign in, set up ----- */
-function pageAuth(){const code=LS.get('invite'),tab=UI.authTab||(code?'up':'in');
+function pageAuth(){const code=LS.get('invite'),tab=UI.authTab||(code?'up':'in'),nat=isNative();
   return `<div class="auth"><div class="card auth-card stack">
     <div class="auth-logo">${$('.brand svg').outerHTML.replace('width="32" height="32"','width="44" height="44"')}<div><h1>Blue Board</h1><p class="note">${code?'You\'ve been invited to join a crew.':'Sign in to your company\'s board.'}</p></div></div>
     ${code?`<div class="insight good"><b>Invite</b><span>Code <b>${esc(code.slice(0,4)+'-'+code.slice(4))}</b>. ${tab==='up'?'Create your account':'Sign in'} to join the crew.</span></div>`:''}
-    ${tab==='forgot'?'<h2>Reset your password</h2>':`<div class="seg" role="group" aria-label="Account">${[['in','Sign in'],['up','Create account']].map(([k,l])=>`<button data-act="auth-tab" data-v="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`}
+    ${tab==='forgot'?'<h2>Reset your password</h2>':`<div class="seg" role="group" aria-label="Account">${[['in','Sign in'],['up',nat?'Join a crew':'Create account']].map(([k,l])=>`<button data-act="auth-tab" data-v="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`}
     ${UI.authNote?`<div class="insight warn"><b>Link</b><span>${esc(UI.authNote)}</span></div>`:''}
     ${tab==='forgot'?`<form id="forgot-form" class="stack" novalidate><p>Enter your account email and we'll send you a link to set a new password.</p>
       ${field('Email',inp('email',UI.authEmail||'','email','autocomplete="email" required'))}
       <p class="note" id="forgot-msg" hidden></p>
       <button class="btn primary big" type="submit">Send reset link</button><button type="button" class="btn ghost" data-act="auth-tab" data-v="in">Back to sign in</button></form>`:`
     <form id="auth-form" class="stack" novalidate data-tab="${tab}">
+      ${nat&&tab==='up'?(code?'':`<p class="note">For crew members. Enter the invite code your boss sent you.</p>${field('Invite code',inp('code','','text','required placeholder="ABCD-EFGH" autocapitalize="characters" autocomplete="off"'))}`):''}
       ${field('Email',inp('email','','email','autocomplete="email" required'))}
       ${field('Password',inp('password','','password',`autocomplete="${tab==='up'?'new-password':'current-password'}" required minlength="6"`))}
       ${tab==='up'?'<p class="note">At least 6 characters.</p>':''}
       <p class="note neg" id="auth-err" hidden></p>
-      <button class="btn primary big" type="submit">${tab==='up'?'Create account':'Sign in'}</button>
+      <button class="btn primary big" type="submit">${tab==='up'?(nat?'Join the crew':'Create account'):'Sign in'}</button>
       ${tab==='in'?'<button type="button" class="btn ghost sm" data-act="auth-tab" data-v="forgot">Forgot password?</button>':''}</form>`}
     ${code?'':`<div class="hr"></div><button class="btn ghost" data-act="go-local">Use on this device without an account</button>
     <p class="note">Without an account your data stays on this device and your crew can't use the app.</p>`}${window.Capacitor?'':'<p class="note" style="text-align:center"><a href="welcome.html">What is Blue Board? See features and pricing</a></p>'}</div></div>`}
 function pageOnboard(){const co=S.profile?.company||'';const hasLocal=S.jobs.length||S.employees.length;
+  if(isNative())return `<div class="page-head"><div><h1>Welcome${CLOUD.user?.email?', '+esc(CLOUD.user.email.split('@')[0]):''}</h1><p class="sub">This account isn't part of a company yet.</p></div><button class="btn ghost" data-act="signout">Sign out</button></div>
+  <div class="onb"><form class="card stack" id="join-co"><h2>Join your crew</h2><p class="note">Enter the invite code your boss sent you to see your schedule, clock in and out, and check your pay.</p>
+      ${field('Invite code',inp('code','','text','required placeholder="ABCD-EFGH" autocapitalize="characters" autocomplete="off"'))}
+      <div><button class="btn primary" type="submit">Join the crew</button></div></form>
+    <div class="card stack"><h2>Company owner?</h2><p class="note">Sign out and sign in with the email your company account uses.</p></div></div>`;
   return `<div class="page-head"><div><h1>Welcome${CLOUD.user?.email?', '+esc(CLOUD.user.email.split('@')[0]):''}</h1><p class="sub">Pick one below. Joining a crew? You need the invite code your boss sent you.</p></div><button class="btn ghost" data-act="signout">Sign out</button></div>
   <div class="onb">
     <form class="card stack" id="create-co"><h2>I run the company</h2><p class="note">For the owner or whoever runs the office. Set up your company's board and see everything: jobs, money, schedule, crew and pay.</p>
@@ -2637,6 +2643,8 @@ Object.assign(ACT,{
 document.addEventListener('submit',async e=>{const f=e.target;
   if(f.id==='auth-form'){e.preventDefault();const sb=sbClient(),err=$('#auth-err'),btn=$('[type=submit]',f);if(!sb){err.hidden=false;err.textContent='Can\'t reach the sign-in service. Check your connection.';return}
     const email=f.email.value.trim(),password=f.password.value;if(!email||password.length<6){err.hidden=false;err.textContent='Enter your email and a password of at least 6 characters.';return}
+    if(f.dataset.tab==='up'&&f.code){const c=f.code.value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c){err.hidden=false;err.textContent='Enter the invite code your boss sent you.';return}LS.set('invite',c)}
+    if(f.dataset.tab==='up'&&isNative()&&!LS.get('invite')){err.hidden=false;err.textContent='Enter the invite code your boss sent you.';return}
     btn.disabled=true;err.hidden=true;try{const up=f.dataset.tab==='up';
       const code=up&&LS.get('invite'),joined=code?await joinWithCode(sb,code,email,password):false;
       const {data,error}=up&&!joined?await sb.auth.signUp({email,password,options:{emailRedirectTo:SITE_URL}}):await sb.auth.signInWithPassword({email,password});if(error)throw error;
@@ -2655,7 +2663,7 @@ document.addEventListener('submit',async e=>{const f=e.target;
     btn.disabled=true;const {error}=await CLOUD.sb.auth.updateUser({password:pw});btn.disabled=false;
     if(error){err.hidden=false;err.textContent=/different from the old/i.test(errMsg(error))?'Pick a password you haven\'t used before.':errMsg(error);return}
     UI.recovery=false;location.hash='#/schedule';route();toast('Password updated')}
-  else if(f.id==='create-co'){e.preventDefault();const name=f.company.value.trim();if(!name)return toast('Enter your company name');const btn=$('[type=submit]',f);btn.disabled=true;
+  else if(f.id==='create-co'){e.preventDefault();if(isNative())return;const name=f.company.value.trim();if(!name)return toast('Enter your company name');const btn=$('[type=submit]',f);btn.disabled=true;
     const {data,error}=await CLOUD.sb.rpc('create_company',{p_name:name});if(error){btn.disabled=false;return toast(errMsg(error))}
     Object.assign(CLOUD,{mode:'owner',company:data});LS.set('role',JSON.stringify({mode:'owner',company:data}));subLoad();
     const st=await CLOUD.sb.from('company_state').select('data,updated_at').eq('company_id',data).maybeSingle();
